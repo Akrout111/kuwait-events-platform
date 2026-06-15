@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { BOOKING_EXPIRY_MINUTES } from "./constants";
 
 /**
@@ -5,9 +6,7 @@ import { BOOKING_EXPIRY_MINUTES } from "./constants";
  */
 export function generateBookingNumber(): string {
   const year = new Date().getFullYear();
-  const random = Math.floor(Math.random() * 999999)
-    .toString()
-    .padStart(6, "0");
+  const random = crypto.randomInt(0, 999999).toString().padStart(6, "0");
   return `EVT-${year}-${random}`;
 }
 
@@ -18,12 +17,13 @@ export function generateBookingNumber(): string {
 export function generateTicketNumber(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let result = "TCK-";
+  const bytes = crypto.randomBytes(8);
   for (let i = 0; i < 4; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    result += chars[bytes[i]! % chars.length];
   }
   result += "-";
-  for (let i = 0; i < 4; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  for (let i = 4; i < 8; i++) {
+    result += chars[bytes[i]! % chars.length];
   }
   return result;
 }

@@ -1,7 +1,7 @@
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { routing } from "@/lib/routing";
+import { routing } from "@/i18n/routing";
 import { Navbar } from "@/components/features/layout/navbar";
 import { Footer } from "@/components/features/layout/footer";
 import { SiteLoader } from "@/components/features/layout/site-loader";

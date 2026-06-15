@@ -3,6 +3,7 @@ import { successResponse, errorResponse } from "@/lib/api-response";
 import { getCurrentUser } from "@/lib/auth-server";
 import { checkRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
+import { updateEventMinPrice } from "@/lib/update-event-prices";
 
 /**
  * PATCH /api/v1/bookings/:id/cancel — إلغاء حجز
@@ -59,6 +60,9 @@ export async function PATCH(
         data: { status: "CANCELLED" },
       });
     });
+
+    // حدّث الحد الأدنى للسعر بعد تغيير quantitySold
+    await updateEventMinPrice(booking.eventId);
 
     return successResponse(
       { booking: { id: booking.id, status: "CANCELLED" } },

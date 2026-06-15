@@ -3,6 +3,10 @@ import { successResponse, errorResponse } from "@/lib/api-response";
 import { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { logger } from "@/lib/logger";
+import { getCurrentUser } from "@/lib/auth-server";
+import { createEventSchema } from "@/lib/validators/event-schema";
+import { generateUniqueSlug } from "@/lib/slug";
+import { updateEventMinPrice } from "@/lib/update-event-prices";
 
 export async function GET(req: NextRequest) {
   try {
@@ -91,4 +95,93 @@ export async function GET(req: NextRequest) {
     logger.error("events", "Error fetching events", error);
     return errorResponse("INTERNAL_ERROR", "حدث خطأ في جلب الفعاليات", undefined, 500);
   }
+}
+
+// POST /api/v1/events — Create a new event (organizer or admin)
+export async function POST(req: NextRequest) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) return errorResponse("UNAUTHORIZED", "غير مصرح", undefined, 401);
+    if (user.role !== "ORGANIZER" && user.role !== "ADMIN") {
+      return errorResponse("FORBIDDEN", "صلاحيات غير كافية لإنشاء فعالية", undefined, 403);
+    }
+
+    const body = await req.json();
+    const parsed = createEventSchema.safeParse(body);
+    if (!parsed.success) {
+      const firstError = parsed.error.issues[0];
+      return errorResponse(
+        "VALIDATION_ERROR",
+        firstError?.message || "بيانات غير صالحة",
+        firstError?.path[0]?.toString(),
+        400
+      );
+    }
+
+    const data = parsed.data;
+    const slug = await generateUniqueSlug(data.titleAr, data.titleEn);
+
+    const event = await db.event.create({
+      data: {
+        titleAr: data.titleAr,
+        titleEn: data.titleEn || null,
+        slug,
+        descriptionAr: data.descriptionAr,
+        descriptionEn: data.descriptionEn || null,
+        coverImageUrl: data.coverImageUrl,
+        galleryUrls: typeof data.galleryUrls === "string" ? data.galleryUrls : JSON.stringify(data.galleryUrls),
+        startDate: new Date(data.startDate),
+        endDate: data.endDate ? new Date(data.endDate) : null,
+        startTime: data.startTime,
+        endTime: data.endTime || null,
+        status: data.status,
+        categoryId: data.categoryId,
+        venueId: data.venueId || null,
+        metadata: JSON.stringify(data.metadata ?? {}),
+        organizerId: user.id,
+        ticketTiers: {
+          create: data.ticketTiers.map((tier) => ({
+            nameAr: tier.nameAr,
+            nameEn: tier.nameEn || null,
+            type: tier.type,
+            price: tier.price,
+            quantityTotal: tier.quantityTotal,
+            maxPerBooking: tier.maxPerBooking,
+            description: tier.description || null,
+          })),
+        },
+      },
+      include: {
+        category: { select: { id: true, nameAr: true, nameEn: true, slug: true } },
+        venue: { select: { id: true, nameAr: true, city: true } },
+        ticketTiers: true,
+        organizer: { select: { id: true, name: true } },
+      },
+    });
+
+    // Recalculate cached minPrice after creating ticket tiers
+    await updateEventMinPrice(event.id);
+
+    return successResponse(
+      { event: serializeEvent(event) },
+      "تم إنشاء الفعالية بنجاح"
+    );
+  } catch (error: unknown) {
+    logger.error("event-create", "Create event error", error);
+    return errorResponse("INTERNAL_ERROR", "خطأ داخلي", undefined, 500);
+  }
+}
+
+function serializeEvent(event: Record<string, unknown>) {
+  return {
+    ...event,
+    startDate: (event.startDate as Date)?.toISOString?.() ?? event.startDate,
+    endDate: (event.endDate as Date)?.toISOString?.() ?? event.endDate,
+    ticketTiers: Array.isArray(event.ticketTiers)
+      ? event.ticketTiers.map((t: Record<string, unknown>) => ({
+          ...t,
+          price: String(t.price),
+        }))
+      : event.ticketTiers,
+  };
 }

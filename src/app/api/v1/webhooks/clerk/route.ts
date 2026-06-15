@@ -2,8 +2,16 @@ import { Webhook } from "svix";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { errorResponse } from "@/lib/api-response";
+import { checkRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
+  // Rate limit check
+  const rateLimitResult = checkRateLimit(getClientIdentifier(req), { limit: 100, windowSeconds: 60 });
+  if (!rateLimitResult.allowed) {
+    return errorResponse("RATE_LIMITED", "Too many requests. Please try again later.", undefined, 429);
+  }
+
   let payload: Record<string, unknown>;
   try {
     payload = await req.json();

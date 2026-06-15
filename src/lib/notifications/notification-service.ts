@@ -1,6 +1,6 @@
 import React from "react";
 import { db } from "@/lib/db";
-import { NotificationType, type NotificationPayload, type EmailPayload } from "./types";
+import { NotificationType, type NotificationPayload, type EmailPayload, type EmailTemplateDataMap } from "./types";
 import { sendTemplateEmail } from "./email-sender";
 import { logger } from "@/lib/logger";
 
@@ -75,10 +75,11 @@ class NotificationService {
 
   /**
    * Returns the appropriate React email template element for a given template name.
+   * Uses typed EmailTemplateDataMap for compile-time type safety.
    */
-  private getEmailTemplate(
-    templateName: string,
-    templateData: Record<string, unknown>
+  private getEmailTemplate<T extends keyof EmailTemplateDataMap>(
+    templateName: T,
+    templateData: EmailTemplateDataMap[T]
   ): React.ReactElement | null {
     switch (templateName) {
       case "booking-confirmed":

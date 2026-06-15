@@ -4,6 +4,7 @@ import { refundPaymentSchema } from "@/lib/validators/payment-schema";
 import { refundKNetPayment } from "@/lib/knet";
 import { getCurrentUser } from "@/lib/auth-server";
 import { logger } from "@/lib/logger";
+import { updateEventMinPrice } from "@/lib/update-event-prices";
 
 /**
  * POST /api/v1/payments/:id/refund
@@ -101,6 +102,9 @@ export async function POST(
       // احذف التذاكر
       await tx.ticket.deleteMany({ where: { bookingId: payment.bookingId } });
     });
+
+    // حدّث الحد الأدنى للسعر بعد تحرير التذاكر
+    await updateEventMinPrice(payment.booking.eventId);
 
     return successResponse(
       {

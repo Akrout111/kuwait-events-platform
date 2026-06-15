@@ -6,6 +6,7 @@ import { generateBookingNumber, generateTicketNumber, getBookingExpiry } from "@
 import { checkRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 import type { Prisma } from "@prisma/client";
 import { logger } from "@/lib/logger";
+import { updateEventMinPrice } from "@/lib/update-event-prices";
 
 /**
  * POST /api/v1/bookings — إنشاء حجز مبدئي
@@ -125,7 +126,10 @@ export async function POST(req: Request) {
       return { ...newBooking, tickets: createdTickets };
     });
 
-    // 7. أرجع النتيجة مع معلومات انتهاء الصلاحية
+    // 7. حدّث الحد الأدنى للسعر بعد تغيير quantitySold
+    await updateEventMinPrice(eventId);
+
+    // 8. أرجع النتيجة مع معلومات انتهاء الصلاحية
     const expiresAt = getBookingExpiry();
 
     return successResponse(

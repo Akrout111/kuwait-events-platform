@@ -49,7 +49,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     // Rate limit check
-    const rateLimitResult = checkRateLimit(getClientIdentifier(req), { limit: 30, windowSeconds: 60 });
+    const rateLimitResult = checkRateLimit(getClientIdentifier(req), { limit: 10, windowSeconds: 60 });
     if (!rateLimitResult.allowed) {
       return errorResponse("RATE_LIMITED", "Too many requests. Please try again later.", undefined, 429);
     }

@@ -1,9 +1,20 @@
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { successResponse, errorResponse } from "@/lib/api-response";
 import { processKNetCallback, verifyKNetSignature } from "@/lib/knet";
 import { generateQRCodesForBooking } from "@/lib/qr-utils";
 import { sendBookingConfirmationEmail, sendPaymentFailureEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
+import { updateEventMinPrice } from "@/lib/update-event-prices";
+
+const knetCallbackSchema = z.object({
+  paymentId: z.string().min(1),
+  result: z.string().min(1),
+  transactionId: z.string().optional(),
+  amount: z.string().optional(),
+  authCode: z.string().optional(),
+  signature: z.string().optional(),
+});
 
 /**
  * POST /api/v1/payments/callback
@@ -15,15 +26,21 @@ export async function POST(req: Request) {
     const body = await req.json();
     logger.info("knet-callback", "Received callback", { body });
 
+    const parsed = knetCallbackSchema.safeParse(body);
+    if (!parsed.success) {
+      return errorResponse("VALIDATION_ERROR", "Invalid callback data", undefined, 400);
+    }
+    const callbackData = parsed.data;
+
     // 1. تحقق من signature (إلزامي في production)
     if (process.env.NODE_ENV === "production") {
-      if (!body.signature) {
+      if (!callbackData.signature) {
         logger.error("knet-callback", "Missing signature in production");
         return errorResponse("UNAUTHORIZED", "Missing signature", undefined, 401);
       }
       const secretKey = process.env.KNET_SECRET_KEY!;
-      const dataToVerify = `${body.paymentId}|${body.result}|${body.transactionId ?? ""}|${body.amount ?? ""}`;
-      const isValid = verifyKNetSignature(body.signature, dataToVerify, secretKey);
+      const dataToVerify = `${callbackData.paymentId}|${callbackData.result}|${callbackData.transactionId ?? ""}|${callbackData.amount ?? ""}`;
+      const isValid = verifyKNetSignature(callbackData.signature, dataToVerify, secretKey);
       if (!isValid) {
         logger.error("knet-callback", "Invalid signature");
         return errorResponse("UNAUTHORIZED", "Invalid signature", undefined, 401);
@@ -31,7 +48,7 @@ export async function POST(req: Request) {
     }
 
     // 2. معالجة بيانات Callback
-    const result = processKNetCallback(body);
+    const result = processKNetCallback(callbackData);
 
     // 3. ابحث عن Payment بواسطة knetPaymentId
     const payment = await db.payment.findFirst({
@@ -117,6 +134,9 @@ export async function POST(req: Request) {
       }).catch((err: unknown) => logger.error("knet-callback", "Confirmation email failed", err));
 
       logger.info("knet-callback", "Payment SUCCESS", { bookingId: payment.bookingId });
+
+      // حدّث الحد الأدنى للسعر بعد تأكيد الحجز (قد يتغير إذا أصبحت الفعالية مباعة بالكامل)
+      await updateEventMinPrice(payment.booking.eventId);
     } else {
       // === الدفع فشل ===
       const booking = payment.booking;
@@ -163,6 +183,9 @@ export async function POST(req: Request) {
       }).catch((err: unknown) => logger.error("knet-callback", "Failure email failed", err));
 
       logger.info("knet-callback", "Payment FAILED", { bookingId: payment.bookingId });
+
+      // حدّث الحد الأدنى للسعر بعد تحرير التذاكر
+      await updateEventMinPrice(payment.booking.eventId);
     }
 
     return successResponse(

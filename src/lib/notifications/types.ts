@@ -14,12 +14,119 @@ export enum NotificationType {
   TICKET_USED = "TICKET_USED",
 }
 
-export interface EmailPayload {
+// ── Typed Email Template Data ──────────────────────────────────────────────
+
+export interface BookingConfirmationTemplateData {
+  attendeeName: string;
+  bookingNumber: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  venueName: string;
+  ticketCount: number;
+  totalAmount: string;
+  bookingId: string;
+  appUrl?: string;
+}
+
+export interface PaymentSuccessTemplateData {
+  attendeeName: string;
+  bookingNumber: string;
+  amount: string;
+  eventTitle: string;
+  transactionId: string;
+  bookingId: string;
+  appUrl?: string;
+}
+
+export interface PaymentFailedTemplateData {
+  attendeeName: string;
+  bookingNumber: string;
+  eventTitle: string;
+  bookingId: string;
+  appUrl?: string;
+}
+
+export interface BookingCancelledTemplateData {
+  attendeeName: string;
+  bookingNumber: string;
+  eventTitle: string;
+  refundAmount?: string;
+  refundTimeline?: string;
+  appUrl?: string;
+}
+
+export interface EventReminderTemplateData {
+  attendeeName: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  venueName: string;
+  bookingId: string;
+  appUrl?: string;
+}
+
+export interface NewBookingNotificationTemplateData {
+  organizerName: string;
+  bookingNumber: string;
+  attendeeName: string;
+  eventTitle: string;
+  ticketCount: number;
+  amount: string;
+  bookingId: string;
+  appUrl?: string;
+}
+
+export interface NewReviewNotificationTemplateData {
+  organizerName: string;
+  reviewerName: string;
+  eventTitle: string;
+  rating: number;
+  comment?: string;
+  reviewId: string;
+  appUrl?: string;
+}
+
+export interface RefundProcessedTemplateData {
+  attendeeName: string;
+  bookingNumber: string;
+  refundAmount: string;
+  reason?: string;
+  refundTimeline?: string;
+  appUrl?: string;
+}
+
+export interface TicketUsedTemplateData {
+  ticketNumber: string;
+  eventTitleAr: string;
+  eventTitleEn: string;
+  attendeeName?: string;
+  usedAt: string;
+  appUrl?: string;
+}
+
+// ── Template Name → Data Type Map ──────────────────────────────────────────
+
+export interface EmailTemplateDataMap {
+  "booking-confirmed": BookingConfirmationTemplateData;
+  "payment-success": PaymentSuccessTemplateData;
+  "payment-failed": PaymentFailedTemplateData;
+  "booking-cancelled": BookingCancelledTemplateData;
+  "event-reminder": EventReminderTemplateData;
+  "new-booking": NewBookingNotificationTemplateData;
+  "new-review": NewReviewNotificationTemplateData;
+  "refund-processed": RefundProcessedTemplateData;
+  "ticket-used": TicketUsedTemplateData;
+}
+
+// ── Typed Payloads ─────────────────────────────────────────────────────────
+
+export interface EmailPayload<T extends keyof EmailTemplateDataMap = keyof EmailTemplateDataMap> {
   to: string;
   subjectAr: string;
   subjectEn: string;
-  template: string;
-  templateData: Record<string, unknown>;
+  template: T;
+  templateData: EmailTemplateDataMap[T];
 }
 
 export interface NotificationPayload {
@@ -34,6 +141,8 @@ export interface NotificationPayload {
   sendEmail?: boolean;
   emailData?: EmailPayload;
 }
+
+// ── Visual Constants ───────────────────────────────────────────────────────
 
 export const NOTIFICATION_ICONS: Record<NotificationType, string> = {
   [NotificationType.EVENT_REMINDER]: "Clock",

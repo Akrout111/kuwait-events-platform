@@ -1,5 +1,3 @@
-import { createNavigation } from "next-intl/navigation";
-import { routing } from "./lib/routing";
-
-export const { Link, redirect, usePathname, useRouter } =
-  createNavigation(routing);
+// src/navigation.ts — single source of truth for navigation exports
+export { Link, redirect, usePathname, useRouter } from "@/i18n/routing";
+export { routing } from "@/i18n/routing";

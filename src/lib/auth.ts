@@ -6,15 +6,17 @@
 
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { DEV_JWT_SECRET } from "./constants";
 
-const JWT_SECRET = process.env.JWT_SECRET!;
-
-/** Assert that JWT_SECRET is set in production */
-export function assertJWTSecret(): void {
-  if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
+// Ensure JWT_SECRET is available — provide a dev default if missing
+if (!process.env.JWT_SECRET) {
+  if (process.env.NODE_ENV === "production") {
     throw new Error("JWT_SECRET environment variable is required in production");
   }
+  process.env.JWT_SECRET = DEV_JWT_SECRET;
 }
+
+const JWT_SECRET = process.env.JWT_SECRET;
 const SALT_ROUNDS = 10;
 
 /** Hash a plaintext password */

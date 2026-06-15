@@ -50,3 +50,6 @@ export const PAGINATION = {
 } as const;
 
 export const BOOKING_EXPIRY_MINUTES = 15;
+
+/** Development-only JWT secret — NEVER use in production */
+export const DEV_JWT_SECRET = "dev-jwt-secret-do-not-use-in-production-32ch";

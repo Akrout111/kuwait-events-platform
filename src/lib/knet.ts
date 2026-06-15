@@ -86,12 +86,12 @@ export async function initiateKNetPayment(params: {
   amount: string;
   currency?: string;
 }): Promise<KNetPaymentResponse> {
-  if (process.env.NODE_ENV === "production" && (!process.env.KNET_MERCHANT_ID || !process.env.KNET_API_KEY || !process.env.KNET_SECRET_KEY)) {
+  if (process.env.NODE_ENV === "production" && (!process.env.KNET_MERCHANT_ID || !process.env.KNET_RESOURCE_KEY || !process.env.KNET_SECRET_KEY)) {
     throw new Error("KNet credentials are required in production");
   }
 
   const merchantId = process.env.KNET_MERCHANT_ID ?? "";
-  const apiKey = process.env.KNET_API_KEY ?? "";
+  const resourceKey = process.env.KNET_RESOURCE_KEY ?? "";
   const secretKey = process.env.KNET_SECRET_KEY ?? "";
   const baseUrl = process.env.KNET_BASE_URL ?? "";
   const callbackUrl = process.env.KNET_CALLBACK_URL ?? "";
@@ -133,7 +133,7 @@ export async function initiateKNetPayment(params: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${resourceKey}`,
         "X-Signature": signature,
       },
       body: JSON.stringify({
@@ -190,12 +190,12 @@ export async function refundKNetPayment(params: {
   amount: string;
   reason: string;
 }): Promise<{ success: boolean; error?: string }> {
-  if (process.env.NODE_ENV === "production" && (!process.env.KNET_MERCHANT_ID || !process.env.KNET_API_KEY || !process.env.KNET_SECRET_KEY)) {
+  if (process.env.NODE_ENV === "production" && (!process.env.KNET_MERCHANT_ID || !process.env.KNET_RESOURCE_KEY || !process.env.KNET_SECRET_KEY)) {
     throw new Error("KNet credentials are required in production");
   }
 
   const merchantId = process.env.KNET_MERCHANT_ID ?? "";
-  const apiKey = process.env.KNET_API_KEY ?? "";
+  const resourceKey = process.env.KNET_RESOURCE_KEY ?? "";
   const secretKey = process.env.KNET_SECRET_KEY ?? "";
   const baseUrl = process.env.KNET_BASE_URL ?? "";
 
@@ -214,7 +214,7 @@ export async function refundKNetPayment(params: {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${resourceKey}`,
         "X-Signature": signature,
       },
       body: JSON.stringify({

@@ -1,7 +1,7 @@
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { routing } from "@/lib/routing";
+import { routing } from "@/i18n/routing";
 import { LocaleUpdater } from "@/components/layout/locale-updater";
 import { Toaster } from "@/components/ui/sonner";
 

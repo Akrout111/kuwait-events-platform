@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { SafeAuthContext, SafeUserProvider } from "@/hooks/use-safe-auth";
 import { AUTH_COOKIE_NAME, isClerkConfigured, setCookie, deleteCookie } from "./auth-utils-client";
+import { apiFetch, resetCsrfToken } from "@/lib/api-client";
 
 /**
  * CustomAuthBridge — handles JWT-based custom authentication.
@@ -51,26 +52,22 @@ export function CustomAuthBridge({ children }: { children: React.ReactNode }) {
       };
     }
 
-    fetch("/api/v1/auth/me", {
+    apiFetch<{ id: string; name: string; email: string; role: string }>("/api/v1/auth/me", {
       headers: { Authorization: `Bearer ${token}` },
       signal: abortController.signal,
     })
-      .then((res) => {
-        if (!res.ok) throw new Error("Token invalid");
-        return res.json();
-      })
-      .then((data) => {
+      .then((result) => {
         if (cancelled) return;
-        if (data?.data) {
+        if (result.success && result.data) {
           setAuthState({
             isLoaded: true,
             isSignedIn: true,
-            userId: data.data.id,
-            userRole: data.data.role,
+            userId: result.data.id,
+            userRole: result.data.role,
           });
           setUserInfo({
-            name: data.data.name ?? null,
-            email: data.data.email ?? null,
+            name: result.data.name ?? null,
+            email: result.data.email ?? null,
             avatarUrl: null,
             phone: null,
           });
@@ -98,13 +95,11 @@ export function CustomAuthBridge({ children }: { children: React.ReactNode }) {
 
   /** Sign in with email/password */
   const signIn = useCallback(async (email: string, password: string) => {
-    const res = await fetch("/api/v1/auth/login", {
+    const data = await apiFetch<{ token: string; user: { id: string; name: string; email: string; role: string } }>("/api/v1/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
-
-    const data = await res.json();
 
     if (!data.success) {
       throw new Error(data.error?.message || "Sign in failed");
@@ -132,13 +127,11 @@ export function CustomAuthBridge({ children }: { children: React.ReactNode }) {
 
   /** Sign up with name/email/password */
   const signUp = useCallback(async (name: string, email: string, password: string, phone?: string) => {
-    const res = await fetch("/api/v1/auth/register", {
+    const data = await apiFetch<{ token: string; user: { id: string; name: string; email: string; role: string } }>("/api/v1/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, email, password, confirmPassword: password, phone: phone || "" }),
     });
-
-    const data = await res.json();
 
     if (!data.success) {
       throw new Error(data.error?.message || "Sign up failed");
@@ -168,6 +161,7 @@ export function CustomAuthBridge({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(() => {
     localStorage.removeItem(AUTH_COOKIE_NAME);
     deleteCookie(AUTH_COOKIE_NAME);
+    resetCsrfToken();
     setAuthState({
       isLoaded: true,
       isSignedIn: false,

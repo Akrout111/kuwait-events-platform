@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { BOOKING_EXPIRY_MINUTES } from "@/lib/constants";
+import { updateEventMinPrice } from "@/lib/update-event-prices";
 
 /**
  * Releases tickets for bookings that have expired.
@@ -44,6 +45,9 @@ export async function releaseExpiredBookings() {
         where: { bookingId: booking.id },
       });
     });
+
+    // حدّث الحد الأدنى للسعر بعد تحرير التذاكر (خارج transaction)
+    await updateEventMinPrice(booking.eventId);
   }
 
   return { released: expiredBookings.length };

@@ -3,6 +3,7 @@ import { successResponse, errorResponse } from "@/lib/api-response";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { logger } from "@/lib/logger";
+import { checkRateLimit, getClientIdentifier } from "@/lib/rate-limit";
 
 const suggestionsSchema = z.object({
   q: z.string({ message: "استعلام البحث مطلوب" }).min(2, { message: "يجب أن يكون الاستعلام حرفين على الأقل" }).max(100, { message: "يجب أن يكون الاستعلام أقل من 100 حرف" }),
@@ -11,6 +12,12 @@ const suggestionsSchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
+    // Rate limit check
+    const rateLimitResult = checkRateLimit(getClientIdentifier(request), { limit: 30, windowSeconds: 60 });
+    if (!rateLimitResult.allowed) {
+      return errorResponse("RATE_LIMITED", "Too many requests. Please try again later.", undefined, 429);
+    }
+
     const { searchParams } = request.nextUrl;
     const parsed = suggestionsSchema.safeParse({
       q: searchParams.get("q"),

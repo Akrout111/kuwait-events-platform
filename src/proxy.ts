@@ -1,33 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import createIntlMiddleware from "next-intl/middleware";
-import { routing } from "@/lib/routing";
+import { routing } from "@/i18n/routing";
 import { verifyCsrfToken } from "@/lib/csrf";
 
 const intlMiddleware = createIntlMiddleware(routing);
 
+/**
+ * Check if Clerk is properly configured with valid keys.
+ * Returns false if keys are missing, placeholder, or not in pk_/sk_ format.
+ */
+function isClerkConfigured(): boolean {
+  const key = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  return !!(key && key.startsWith("pk_") && !key.includes("placeholder"));
+}
+
 // Protected routes that require authentication
-const isProtectedRoute = createRouteMatcher([
-  "/dashboard(.*)",
-  "/bookings(.*)",
-  "/profile(.*)",
-  "/api/v1/bookings(.*)",
-  "/api/v1/payments(.*)",
-  "/api/v1/upload(.*)",
-  "/api/v1/users(.*)",
-  "/api/v1/notifications(.*)",
-  "/api/v1/tickets(.*)",
-  "/api/v1/reviews(.*)",
-  "/api/v1/dashboard(.*)",
-]);
+const PROTECTED_PATTERNS = [
+  "/dashboard",
+  "/bookings",
+  "/profile",
+  "/api/v1/bookings",
+  "/api/v1/payments",
+  "/api/v1/upload",
+  "/api/v1/users",
+  "/api/v1/notifications",
+  "/api/v1/tickets",
+  "/api/v1/reviews",
+  "/api/v1/dashboard",
+];
+
+function isProtectedRoute(pathname: string): boolean {
+  return PROTECTED_PATTERNS.some((pattern) => pathname.startsWith(pattern));
+}
 
 /**
  * CSRF protection for state-changing API requests.
+ * STRICT MODE: Missing token = BLOCKED
+ *
  * - Skips non-mutation methods (GET, HEAD, OPTIONS)
  * - Skips webhook and cron endpoints (server-to-server)
  * - Skips the CSRF token issuance endpoint
+ * - Skips auth routes that use Bearer token auth (not cookie-based)
  * - If a token is provided but invalid → 403
- * - If no token is provided → allow through (gradual migration)
+ * - If no token is provided → 403 (strict mode)
  */
 function checkCsrf(req: NextRequest): NextResponse | null {
   const method = req.method.toUpperCase();
@@ -57,59 +72,73 @@ function checkCsrf(req: NextRequest): NextResponse | null {
     return null;
   }
 
+  // Skip auth routes that use Bearer token auth (not cookie-based)
+  // These are called before a CSRF token is available
+  if (pathname === "/api/v1/auth/login") return null;
+  if (pathname === "/api/v1/auth/register") return null;
+  if (pathname === "/api/v1/auth/forgot-password") return null;
+
   const token = req.headers.get("X-CSRF-Token");
-  if (token && !verifyCsrfToken(token)) {
-    // Token provided but invalid — block
+  if (!token) {
+    // NO TOKEN = BLOCK (strict mode)
+    return NextResponse.json(
+      { success: false, error: { code: "CSRF_REQUIRED", message: "CSRF token required" } },
+      { status: 403 }
+    );
+  }
+  if (!verifyCsrfToken(token)) {
     return NextResponse.json(
       { success: false, error: { code: "CSRF_INVALID", message: "Invalid CSRF token" } },
       { status: 403 }
     );
   }
-  // If no token provided, allow through (gradual migration)
-  // In production, you may want to enforce tokens on all routes
 
   return null;
 }
 
-// Combine Clerk middleware with i18n middleware + CSRF protection
-const clerkMid = clerkMiddleware(async (auth, req) => {
+/**
+ * Next.js 16 Proxy (formerly Middleware) — handles CSRF, auth, and i18n routing.
+ *
+ * This proxy works independently of Clerk. When Clerk is configured,
+ * it dynamically imports and checks auth. When not configured, the proxy
+ * handles CSRF + i18n only, and individual routes handle auth via getCurrentUser().
+ */
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // CSRF check — runs before anything else for API mutation requests
+  // 1. CSRF check for API mutation requests
   const csrfResult = checkCsrf(req);
-  if (csrfResult) {
-    return csrfResult;
-  }
+  if (csrfResult) return csrfResult;
 
-  // Check protected routes — enforce authentication
-  if (isProtectedRoute(req)) {
-    // This will redirect unauthenticated users to sign-in for page routes
-    // or return 401 for API routes
-    const authResult = await auth();
-
-    if (!authResult.userId) {
-      // API routes get 401
-      if (pathname.startsWith("/api")) {
-        return NextResponse.json(
-          { error: "UNAUTHORIZED", message: "Authentication required" },
-          { status: 401 }
-        );
+  // 2. Protected route auth check
+  if (isProtectedRoute(pathname)) {
+    if (isClerkConfigured()) {
+      // Let Clerk handle auth — import dynamically
+      try {
+        const { auth } = await import("@clerk/nextjs/server");
+        const { userId } = await auth();
+        if (!userId && pathname.startsWith("/api")) {
+          return NextResponse.json(
+            { error: "UNAUTHORIZED", message: "Authentication required" },
+            { status: 401 }
+          );
+        }
+      } catch {
+        // Clerk failed — fallback: individual API routes handle their own auth via getCurrentUser()
+        // Page routes: redirect handled client-side by auth-provider
       }
-      // Page routes — let Clerk handle redirect to sign-in
-      // auth() will automatically redirect when protect() is not used
     }
+    // Custom auth: individual API routes handle their own auth via getCurrentUser()
+    // Page routes: redirect handled client-side by auth-provider
   }
 
-  // Apply i18n routing for non-API routes
+  // 3. i18n routing for non-API routes
   if (!pathname.startsWith("/api") && !pathname.startsWith("/_next")) {
-    const response = intlMiddleware(req);
-    return response;
+    return intlMiddleware(req);
   }
 
   return NextResponse.next();
-});
-
-export default clerkMid;
+}
 
 export const config = {
   matcher: ["/((?!.*\\..*|_next).*)", "/", "/(api|trpc)(.*)"],
